@@ -24,3 +24,7 @@ local.properties
 *.jks
 *.keystore
 .kotlin/
+
+# 签名配置（含密码）
+keystore.properties
+keystore9.properties

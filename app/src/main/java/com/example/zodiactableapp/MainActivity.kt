@@ -22,6 +22,7 @@ import androidx.navigation.findNavController
 import androidx.navigation.ui.setupWithNavController
 import com.example.zodiactableapp.databinding.ActivityMainBinding
 import com.example.zodiactableapp.shared.BetSharedViewModel
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -29,6 +30,8 @@ class MainActivity : AppCompatActivity() {
     private val sharedVM: BetSharedViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 日期选择器等系统控件按简体中文显示（需在创建 DatePicker 之前设置）
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
         super.onCreate(savedInstanceState)
 
         // 关键：我们自己处理系统栏(insets)，避免不同手机顶部/底部遮挡
@@ -74,12 +77,12 @@ class MainActivity : AppCompatActivity() {
 
             addView(ImageView(context).apply {
                 setImageResource(R.mipmap.ic_launcher)
-                contentDescription = "${profileId}生肖投注助手"
+                contentDescription = "${profileId}${getString(R.string.app_name)}"
                 layoutParams = LinearLayout.LayoutParams(dp(64), dp(64))
             })
 
             addView(TextView(context).apply {
-                text = "${profileId}生肖投注助手"
+                text = "${profileId}${getString(R.string.app_name)}"
                 textSize = 13f
                 gravity = Gravity.CENTER
                 maxLines = 2
@@ -167,7 +170,7 @@ class MainActivity : AppCompatActivity() {
         val nextProfileId = (sharedVM.getProfileIds().maxOrNull() ?: 0) + 1
         AlertDialog.Builder(this)
             .setTitle("创建新应用")
-            .setMessage("是否创建 ${nextProfileId}生肖投注助手？")
+            .setMessage("是否创建 ${nextProfileId}${getString(R.string.app_name)}？")
             .setNegativeButton("取消", null)
             .setPositiveButton("创建") { _, _ ->
                 val newProfileId = sharedVM.createProfile()
@@ -179,7 +182,7 @@ class MainActivity : AppCompatActivity() {
     private fun confirmDeleteProfile(profileId: Int) {
         AlertDialog.Builder(this)
             .setTitle("删除应用")
-            .setMessage("是否删除 ${profileId}生肖投注助手？删除后该应用的大单、等级和开奖记录都会被清除。")
+            .setMessage("是否删除 ${profileId}${getString(R.string.app_name)}？删除后该应用的大单、等级和开奖记录都会被清除。")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
                 val deleted = sharedVM.deleteProfile(profileId)

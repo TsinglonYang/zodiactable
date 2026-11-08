@@ -5,11 +5,14 @@ import kotlin.math.min
 
 /**
  * 495 个小组等级推进引擎（纯业务类，不依赖 Android）
- * 等级范围：1..15
+ * 等级范围：1..9
  *
- * 规则（你当前用的）：当日开奖为 X：
+ * 规则（当日开奖为 X）：
  * - 若【该小组包含 X】且【该小组属于已投注/已激活集合】 => level = 1
- * - 否则 level = min(level + 1, 15)
+ * - 否则若 level == 9（还要再升级）=> level = 5，从 5 开始重新循环
+ * - 否则 level = min(level + 1, 9)
+ *
+ * 即：1→2→…→9→5→6→7→8→9→5→…，直到命中当日生肖才降回 1。
  */
 class GroupLevelEngine(
     private val groupMembers: List<Set<Zodiac>>
@@ -17,7 +20,8 @@ class GroupLevelEngine(
     companion object {
         const val GROUP_COUNT = 495
         const val MIN_LEVEL = 1
-        const val MAX_LEVEL = 15
+        const val MAX_LEVEL = 9
+        const val WRAP_LEVEL = 5
     }
 
     /** 内部状态（如果你用内部推进就用它）；按日期回算也会用 evolveOneDay() */
@@ -48,10 +52,13 @@ class GroupLevelEngine(
             val contains = groupMembers[gid].contains(draw)
             val isActive = activeBet[gid]
 
-            out[gid] = if (contains && isActive) {
-                MIN_LEVEL
-            } else {
-                min(currentLevels[gid] + 1, MAX_LEVEL)
+            out[gid] = when {
+                // 命中当日生肖且已激活：降回 1 级
+                contains && isActive -> MIN_LEVEL
+                // 到 9 级后继续升级：回到 5 级，循环 5→6→7→8→9
+                currentLevels[gid] >= MAX_LEVEL -> WRAP_LEVEL
+                // 正常升级
+                else -> min(currentLevels[gid] + 1, MAX_LEVEL)
             }
         }
         return out

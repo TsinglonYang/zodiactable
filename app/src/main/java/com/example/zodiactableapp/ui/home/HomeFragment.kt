@@ -13,6 +13,8 @@ import com.example.zodiactableapp.R
 import com.example.zodiactableapp.model.Zodiac
 import com.example.zodiactableapp.shared.BetOrder
 import com.example.zodiactableapp.shared.BetSharedViewModel
+import com.example.zodiactableapp.ui.localizedDatePickerContext
+import com.example.zodiactableapp.ui.showLocalized
 import java.util.Calendar
 
 class HomeFragment : Fragment(R.layout.fragment_home) {
@@ -29,7 +31,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     // ======= 正在创建中的“新大单” =======
     private val buildingGroupIds = mutableListOf<Int>()
-    private val buildingInitLevels = mutableMapOf<Int, Int>() // 1..15
+    private val buildingInitLevels = mutableMapOf<Int, Int>() // 1..9
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         tvCurrentProfile = view.findViewById(R.id.tvCurrentProfile)
@@ -82,7 +84,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }
 
         sharedVM.currentProfile.observe(viewLifecycleOwner) {
-            tvCurrentProfile.text = "当前应用：${sharedVM.getCurrentProfileId()}生肖投注助手"
+            tvCurrentProfile.text = "当前应用：${sharedVM.getCurrentProfileId()}${getString(R.string.app_name)}"
             buildingGroupIds.clear()
             buildingInitLevels.clear()
             renderOrders(sharedVM.orders.value ?: emptyList())
@@ -242,11 +244,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val sp4 = spinner().apply { setSelection(zodiacs.indexOf(oldMembers.getOrNull(3))) }
 
         val spLv = Spinner(requireContext()).apply {
-            val levels = (1..15).map { "Lv$it" }
+            val levels = (1..9).map { "Lv$it" }
             adapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, levels).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
-            setSelection((oldLevel - 1).coerceIn(0, 14))
+            setSelection((oldLevel - 1).coerceIn(0, 8))
         }
 
         val root = LinearLayout(requireContext()).apply {
@@ -329,7 +331,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     private fun pickInitialLevel(defaultLv: Int = 1, onDone: (Int) -> Unit) {
-        val lvNames = (1..15).map { "Lv$it" }.toTypedArray()
+        val lvNames = (1..9).map { "Lv$it" }.toTypedArray()
         AlertDialog.Builder(requireContext())
             .setTitle("设置初始等级")
             .setSingleChoiceItems(lvNames, defaultLv - 1) { dialog, which ->
@@ -346,7 +348,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         if (parts.size == 3) {
             cal.set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt())
         }
-        DatePickerDialog(requireContext(),
+        DatePickerDialog(localizedDatePickerContext(requireContext()),
             { _, y, m, d ->
                 val key = "%04d-%02d-%02d".format(y, m + 1, d)
                 sharedVM.setSelectedDate(key)
@@ -354,7 +356,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             cal.get(Calendar.YEAR),
             cal.get(Calendar.MONTH),
             cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        ).showLocalized()
     }
 
     private fun toast(msg: String) {

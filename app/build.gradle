@@ -4,12 +4,22 @@ plugins {
     id 'kotlin-kapt'
 }
 
+def keystoreProperties = new Properties()
+// 9 级版使用独立签名证书，避免与历史安装包产生签名冲突
+def keystorePropertiesFile = rootProject.file('keystore9.properties')
+if (!keystorePropertiesFile.exists()) {
+    keystorePropertiesFile = rootProject.file('keystore.properties')
+}
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
 android {
     namespace 'com.example.zodiactableapp'
     compileSdk 36
 
     defaultConfig {
-        applicationId "com.example.zodiactableapp8"
+        applicationId "com.example.zodiactableapp15"
         minSdk 21
         targetSdk 36
         versionCode 1
@@ -24,57 +34,71 @@ android {
         app1 {
             dimension "edition"
             applicationIdSuffix ".app1"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app2 {
             dimension "edition"
             applicationIdSuffix ".app2"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app3 {
             dimension "edition"
             applicationIdSuffix ".app3"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app4 {
             dimension "edition"
             applicationIdSuffix ".app4"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app5 {
             dimension "edition"
             applicationIdSuffix ".app5"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app6 {
             dimension "edition"
             applicationIdSuffix ".app6"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app7 {
             dimension "edition"
             applicationIdSuffix ".app7"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app8 {
             dimension "edition"
             applicationIdSuffix ".app8"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app9 {
             dimension "edition"
             applicationIdSuffix ".app9"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
         }
         app10 {
             dimension "edition"
             applicationIdSuffix ".app10"
-            resValue "string", "app_name", "生肖投注助手"
+            resValue "string", "app_name", "双单助手·9级"
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
         }
     }
 
     buildTypes {
         release {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
