@@ -34,52 +34,52 @@ android {
         app1 {
             dimension "edition"
             applicationIdSuffix ".app1"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app2 {
             dimension "edition"
             applicationIdSuffix ".app2"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app3 {
             dimension "edition"
             applicationIdSuffix ".app3"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app4 {
             dimension "edition"
             applicationIdSuffix ".app4"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app5 {
             dimension "edition"
             applicationIdSuffix ".app5"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app6 {
             dimension "edition"
             applicationIdSuffix ".app6"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app7 {
             dimension "edition"
             applicationIdSuffix ".app7"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app8 {
             dimension "edition"
             applicationIdSuffix ".app8"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app9 {
             dimension "edition"
             applicationIdSuffix ".app9"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
         app10 {
             dimension "edition"
             applicationIdSuffix ".app10"
-            resValue "string", "app_name", "双单助手·9级"
+            resValue "string", "app_name", "三单助手·18级"
         }
     }
 

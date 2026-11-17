@@ -13,6 +13,7 @@ import com.example.zodiactableapp.R
 import com.example.zodiactableapp.model.Zodiac
 import com.example.zodiactableapp.shared.BetOrder
 import com.example.zodiactableapp.shared.BetSharedViewModel
+import com.example.zodiactableapp.shared.GroupLevelEngine
 import com.example.zodiactableapp.ui.localizedDatePickerContext
 import com.example.zodiactableapp.ui.showLocalized
 import java.util.Calendar
@@ -31,7 +32,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     // ======= 正在创建中的“新大单” =======
     private val buildingGroupIds = mutableListOf<Int>()
-    private val buildingInitLevels = mutableMapOf<Int, Int>() // 1..9
+    private val buildingInitLevels = mutableMapOf<Int, Int>() // 1..18
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         tvCurrentProfile = view.findViewById(R.id.tvCurrentProfile)
@@ -244,11 +245,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val sp4 = spinner().apply { setSelection(zodiacs.indexOf(oldMembers.getOrNull(3))) }
 
         val spLv = Spinner(requireContext()).apply {
-            val levels = (1..9).map { "Lv$it" }
+            val levels = (1..GroupLevelEngine.MAX_LEVEL).map { "Lv$it" }
             adapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, levels).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
-            setSelection((oldLevel - 1).coerceIn(0, 8))
+            setSelection((oldLevel - 1).coerceIn(0, GroupLevelEngine.MAX_LEVEL - 1))
         }
 
         val root = LinearLayout(requireContext()).apply {
@@ -331,7 +332,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     private fun pickInitialLevel(defaultLv: Int = 1, onDone: (Int) -> Unit) {
-        val lvNames = (1..9).map { "Lv$it" }.toTypedArray()
+        val lvNames = (1..GroupLevelEngine.MAX_LEVEL).map { "Lv$it" }.toTypedArray()
         AlertDialog.Builder(requireContext())
             .setTitle("设置初始等级")
             .setSingleChoiceItems(lvNames, defaultLv - 1) { dialog, which ->

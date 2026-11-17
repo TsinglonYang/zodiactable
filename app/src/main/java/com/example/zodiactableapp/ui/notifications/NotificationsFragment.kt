@@ -19,6 +19,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.zodiactableapp.R
 import com.example.zodiactableapp.model.Zodiac
 import com.example.zodiactableapp.shared.BetSharedViewModel
+import com.example.zodiactableapp.shared.GroupLevelEngine
 import com.example.zodiactableapp.ui.localizedDatePickerContext
 import com.example.zodiactableapp.ui.showLocalized
 import java.io.File
@@ -60,15 +61,17 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
     private val zodiacList = Zodiac.values().toList()
 
-    // 1–15级：第一类
+    // 1–18级：第一类
     private val amountA = intArrayOf(
+        0, 0, 0,
         10, 15, 25, 35, 55,
         80, 125, 190, 290, 440,
         665, 1010, 1530, 2320, 3530
     )
 
-    // 1–15级：第二类（当年生肖在该小组中）
+    // 1–18级：第二类（当年生肖在该小组中）
     private val amountB = intArrayOf(
+        0, 0, 0,
         10, 20, 30, 45, 70,
         110, 175, 270, 425, 670,
         1045, 1640, 2570, 4050, 6500
@@ -221,6 +224,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         for (order in orders.sortedBy { it.orderNo }) {
 
             val colSums = LongArray(zodiacList.size) { 0L }
+            val nonZeroCount = IntArray(zodiacList.size) { 0 }
 
             for (gid in order.groupIds.take(15)) {
                 val members = sharedVM.getGroupMembers(gid)
@@ -229,31 +233,35 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
                 for (z in members) {
                     val idx = zodiacList.indexOf(z)
-                    if (idx >= 0) colSums[idx] += money.toLong()
+                    if (idx >= 0) {
+                        colSums[idx] += money.toLong()
+                        if (money != 0) nonZeroCount[idx]++
+                    }
                 }
             }
 
-            for (i in colSums.indices) subtotalCols[i] += colSums[i]
+            // 单号行取金额页「调整」行的值：小计 - 非 0 出现次数 × 10
+            val adjustedCols = LongArray(zodiacList.size) { i ->
+                colSums[i] - nonZeroCount[i] * 10L
+            }
+
+            for (i in adjustedCols.indices) subtotalCols[i] += adjustedCols[i]
 
             rows.add(
                 SummaryTableRow(
                     label = "${order.orderNo}",
-                    values = colSums.map { it.toIntSafe() }
+                    values = adjustedCols.map { it.toIntSafe() }
                 )
             )
         }
 
         val orderCount = orders.size
-        val adjustedSubtotalCols = LongArray(zodiacList.size) { 0L }
-        for (i in zodiacList.indices) {
-            adjustedSubtotalCols[i] = subtotalCols[i] - orderCount.toLong() * 50L
-        }
 
-        // 小计：在原始列汇总基础上减去 50 * 单数
+        // 小计：单号调整行汇总（不再减 单数 × 50）
         rows.add(
             SummaryTableRow(
                 label = "小计",
-                values = adjustedSubtotalCols.map { it.toIntSafe() }
+                values = subtotalCols.map { it.toIntSafe() }
             )
         )
 
@@ -261,7 +269,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         val totalCols = LongArray(zodiacList.size) { 0L }
         for (i in zodiacList.indices) {
             val mul = if (zodiacList[i] == yearZodiac) 5L else 4L
-            totalCols[i] = adjustedSubtotalCols[i] * mul
+            totalCols[i] = subtotalCols[i] * mul
         }
 
         rows.add(
@@ -273,14 +281,14 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
         adapter.submit(rows)
 
-        val subtotalAll = adjustedSubtotalCols.sum()
+        val subtotalAll = subtotalCols.sum()
         val totalAll = totalCols.sum()
         tvFormulaHint.text =
-            "单数=$orderCount｜小计总额=￥$subtotalAll｜合计总额=￥$totalAll（普通*4，当年生肖列*5；均先减单数*50）"
+            "单数=$orderCount｜小计总额=￥$subtotalAll｜合计总额=￥$totalAll（普通*4，当年生肖列*5）"
     }
 
     private fun moneyByLevel(level: Int, members: Set<Zodiac>, yearZodiac: Zodiac): Int {
-        val lv = level.coerceIn(1, 9)
+        val lv = level.coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
         val useB = members.contains(yearZodiac)
         val arr = if (useB) amountB else amountA
         return arr[lv - 1]

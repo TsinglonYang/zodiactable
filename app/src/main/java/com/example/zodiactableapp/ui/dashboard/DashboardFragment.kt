@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.zodiactableapp.R
 import com.example.zodiactableapp.model.Zodiac
 import com.example.zodiactableapp.shared.BetSharedViewModel
+import com.example.zodiactableapp.shared.GroupLevelEngine
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,16 +36,17 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     private lateinit var adapter: ZodiacTableAdapter
     private val zodiacList = Zodiac.values().toList()
 
-    // 9级：第一类（不含当年生肖的小组）
+    // 18级：第一类（不含当年生肖的小组）
     private val amountsTypeA = intArrayOf(
+        0, 0, 0,
         10, 15, 25, 35, 55,
         80, 125, 190, 290, 440,
         665, 1010, 1530, 2320, 3530
-
     )
 
-    // 9级：第二类（含当年生肖的小组）
+    // 18级：第二类（含当年生肖的小组）
     private val amountsTypeB = intArrayOf(
+        0, 0, 0,
         10, 20, 30, 45, 70,
         110, 175, 270, 425, 670,
         1045, 1640, 2570, 4050, 6500
@@ -176,11 +178,12 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     private fun buildTable(groupIds: List<Int>, dateKey: String, yearZodiac: Zodiac?): TableResult {
         val rows = mutableListOf<ZodiacTableRow>()
         val columnSum = IntArray(zodiacList.size) { 0 }
+        val nonZeroCount = IntArray(zodiacList.size) { 0 }
         var totalAmount = 0
 
         groupIds.take(15).forEachIndexed { index, gid ->
             val members = sharedVM.getGroupMembers(gid)
-            val level = sharedVM.getGroupLevelForDate(gid, dateKey) // 1..9
+            val level = sharedVM.getGroupLevelForDate(gid, dateKey) // 1..18
             val money = moneyForLevel(level, members, yearZodiac)
 
             val values = MutableList<Int?>(zodiacList.size) { null }
@@ -190,6 +193,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 if (col in zodiacList.indices) {
                     values[col] = money
                     columnSum[col] += money
+                    if (money != 0) nonZeroCount[col]++
                     totalAmount += money
                 }
             }
@@ -204,11 +208,21 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             )
         )
 
+        // 调整行 = 小计 - 该生肖 5 次出现中数值非 0 的个数 × 10
+        rows.add(
+            ZodiacTableRow(
+                label = "调整",
+                values = columnSum.indices.map { i ->
+                    (columnSum[i] - nonZeroCount[i] * 10) as Int?
+                }
+            )
+        )
+
         return TableResult(rows, totalAmount)
     }
 
     private fun moneyForLevel(level: Int, members: Set<Zodiac>, yearZodiac: Zodiac?): Int {
-        val lv = level.coerceIn(1, 9)
+        val lv = level.coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
         val idx = lv - 1
         val useB = (yearZodiac != null && members.contains(yearZodiac))
         return if (useB) amountsTypeB[idx] else amountsTypeA[idx]

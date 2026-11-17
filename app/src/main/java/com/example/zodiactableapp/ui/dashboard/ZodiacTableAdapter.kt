@@ -29,14 +29,14 @@ class ZodiacTableAdapter(
         val row = rows[position]
         holder.tvLabel.text = row.label
 
-        val isSubtotal = row.label == "小计"
-        holder.tvLabel.setTypeface(null, if (isSubtotal) Typeface.BOLD else Typeface.NORMAL)
+        val isSummary = row.label == "小计" || row.label == "调整"
+        holder.tvLabel.setTypeface(null, if (isSummary) Typeface.BOLD else Typeface.NORMAL)
 
         for (i in 0 until 12) {
             val tv = holder.cells[i]
             val v = row.values.getOrNull(i)
             tv.text = v?.toString() ?: ""
-            tv.setTypeface(null, if (isSubtotal) Typeface.BOLD else Typeface.NORMAL)
+            tv.setTypeface(null, if (isSummary) Typeface.BOLD else Typeface.NORMAL)
         }
     }
 

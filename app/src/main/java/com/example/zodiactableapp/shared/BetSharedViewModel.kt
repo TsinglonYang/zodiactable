@@ -39,9 +39,9 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         private const val PROFILE_META_PREFS = "zodiac_table_prefs"
         private const val KEY_YEAR_ZODIAC_PREFIX = "year_zodiac_profile_"
         private const val LEGACY_DB_NAME = "zodiac_table.db"
-        private const val DEFAULT_SEED_ORDER_COUNT = 2
+        private const val DEFAULT_SEED_ORDER_COUNT = 3
         private const val LEGACY_SEED_ORDER_COUNT = 15
-        private const val DEFAULT_SEED_VERSION = 4
+        private const val DEFAULT_SEED_VERSION = 5
         private const val DEFAULT_SEED_DATE = "2026-01-01"
         private const val KEY_DEFAULT_SEED_VERSION_PREFIX = "default_seed_version_"
         private const val SEED_ORDER_ID_BASE = 1700000000000L
@@ -258,7 +258,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     // ========= 对外：新增/删除/改序号/选中 =========
 
     /**
-     * 新增一单（15 个 groupId）并为每个小组设置初始等级（1..9）
+     * 新增一单（15 个 groupId）并为每个小组设置初始等级（1..18）
      * createdDateKey = 当前 selectedDate
      */
     fun addOrder(
@@ -398,7 +398,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     // ========= ✅ Home“编辑”用：改生肖 + 改“当前日期实时等级” =========
     /**
      * @param index 0..14（对应 pos=1..15）
-     * @param newLevel 1..9（实时等级覆盖）
+     * @param newLevel 1..18（实时等级覆盖）
      */
     fun updateOrderGroupCurrentLevel(
         orderId: Long,
@@ -754,21 +754,39 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         ),
         // 第2号单：15 组；每只生肖恰好出现 5 次，任意两只生肖至少同组一次
         listOf(
-            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.马, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.羊, Zodiac.猴), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.羊, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.猴, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.龙, Zodiac.蛇), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.龙, Zodiac.蛇), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.鸡, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.马, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.鸡, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.猴, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.马, Zodiac.羊), 1),
-            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.猴, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.龙, Zodiac.马, Zodiac.猴, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.龙, Zodiac.羊, Zodiac.狗, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.蛇, Zodiac.羊, Zodiac.鸡, Zodiac.狗), 1)
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.兔, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.龙, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.蛇, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.羊, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.龙, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.猴, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.龙, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.蛇, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.马, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.猴, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.羊, Zodiac.鸡, Zodiac.猪), 1)
+        ),
+        // 第3号单：15 组；每只生肖恰好出现 5 次，任意两只生肖至少同组一次
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.羊, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.蛇, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.马, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.龙, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.猴, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.龙, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.龙, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.马, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.羊, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.鸡, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.羊, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.鸡, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.羊, Zodiac.猴, Zodiac.猪), 1)
         )
     )
 
