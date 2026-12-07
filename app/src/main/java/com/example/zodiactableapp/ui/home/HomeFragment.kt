@@ -46,31 +46,31 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         btnPickDate.setOnClickListener { showDatePicker() }
 
         btnSelectGroup.setOnClickListener {
-            if (buildingGroupIds.size >= 15) {
-                toast("当前新单已满 15 组，将自动生成")
+            if (buildingGroupIds.size >= sharedVM.groupsPerOrder) {
+                toast("当前新单已满 ${sharedVM.groupsPerOrder} 组，将自动生成")
                 commitNewOrderIfReady()
                 return@setOnClickListener
             }
 
-            pick4Zodiacs { members ->
+            pick3Zodiacs { members ->
                 val gid = sharedVM.findGroupId(members)
 
                 if (buildingGroupIds.contains(gid)) {
                     toast("该小组已在当前新单中")
-                    return@pick4Zodiacs
+                    return@pick3Zodiacs
                 }
 
                 if (sharedVM.isGroupUsed(gid)) {
                     toast("该小组已被其它大单使用，不能重复")
-                    return@pick4Zodiacs
+                    return@pick3Zodiacs
                 }
 
-                pickInitialLevel(defaultLv = 1) { lv ->
+                pickInitialLevel(defaultLv = 1, maxLevel = sharedVM.maxLevelFor(members)) { lv ->
                     buildingGroupIds.add(gid)
                     buildingInitLevels[gid] = lv
-                    toast("已加入：${members.joinToString("、") { it.name }}  Lv$lv  （${buildingGroupIds.size}/15）")
+                    toast("已加入：${members.joinToString("、") { it.name }}  Lv$lv  （${buildingGroupIds.size}/${sharedVM.groupsPerOrder}）")
 
-                    if (buildingGroupIds.size == 15) {
+                    if (buildingGroupIds.size == sharedVM.groupsPerOrder) {
                         commitNewOrderIfReady()
                     } else {
                         refreshTitle()
@@ -80,12 +80,16 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }
 
         sharedVM.selectedDate.observe(viewLifecycleOwner) {
-            tvDate.text = "当前日期：$it"
+            tvDate.text = getString(R.string.label_current_date, it)
             renderOrders(sharedVM.orders.value ?: emptyList())
         }
 
         sharedVM.currentProfile.observe(viewLifecycleOwner) {
-            tvCurrentProfile.text = "当前应用：${sharedVM.getCurrentProfileId()}${getString(R.string.app_name)}"
+            tvCurrentProfile.text = getString(
+                R.string.home_current_profile,
+                sharedVM.getCurrentProfileId(),
+                getString(R.string.app_name)
+            )
             buildingGroupIds.clear()
             buildingInitLevels.clear()
             renderOrders(sharedVM.orders.value ?: emptyList())
@@ -109,8 +113,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     }
 
     private fun commitNewOrderIfReady() {
-        if (buildingGroupIds.size != 15) {
-            toast("当前新单不足 15 组：${buildingGroupIds.size}/15")
+        if (buildingGroupIds.size != sharedVM.groupsPerOrder) {
+            toast("当前新单不足 ${sharedVM.groupsPerOrder} 组：${buildingGroupIds.size}/${sharedVM.groupsPerOrder}")
             return
         }
 
@@ -134,7 +138,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     private fun refreshTitle() {
         val orderCount = sharedVM.orders.value?.size ?: 0
         val building = buildingGroupIds.size
-        tvSelectedGroups.text = "大组列表（$orderCount 单） | 正在创建：$building/15"
+        tvSelectedGroups.text = getString(
+            R.string.home_group_list_status,
+            orderCount,
+            building,
+            sharedVM.groupsPerOrder
+        )
     }
 
     private fun renderOrders(orders: List<BetOrder>) {
@@ -154,8 +163,19 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             val btnDelete = item.findViewById<Button>(R.id.btnDelete)
 
             val checked = (order.id == selectedId)
-            tvTitle.text = (if (checked) "✅ " else "") + "第 ${order.orderNo} 号单"
-            tvSub.text = "创建日期：${order.createdDateKey}   组数：${order.groupIds.size}/15\n当前等级($dateKey)：${order.groupIds.take(6).joinToString { "Lv${sharedVM.getGroupLevelForDate(it, dateKey)}" }}"
+            tvTitle.text = if (checked) {
+                getString(R.string.home_order_title_selected, order.orderNo)
+            } else {
+                getString(R.string.home_order_title, order.orderNo)
+            }
+            tvSub.text = getString(
+                R.string.home_order_sub,
+                order.createdDateKey,
+                order.groupIds.size,
+                sharedVM.groupsPerOrder,
+                dateKey,
+                order.groupIds.take(6).joinToString { "Lv${sharedVM.getGroupLevelForDate(it, dateKey)}" }
+            )
 
             btnView.setOnClickListener {
                 sharedVM.selectOrder(order.id)
@@ -201,7 +221,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             }
 
             val tv = TextView(requireContext()).apply {
-                text = "${index + 1}. $members   Lv$curLv"
+                text = getString(R.string.home_order_group_row, index + 1, members, curLv)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
 
@@ -242,14 +262,14 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val sp1 = spinner().apply { setSelection(zodiacs.indexOf(oldMembers.getOrNull(0))) }
         val sp2 = spinner().apply { setSelection(zodiacs.indexOf(oldMembers.getOrNull(1))) }
         val sp3 = spinner().apply { setSelection(zodiacs.indexOf(oldMembers.getOrNull(2))) }
-        val sp4 = spinner().apply { setSelection(zodiacs.indexOf(oldMembers.getOrNull(3))) }
 
+        val maxLevel = sharedVM.maxLevelFor(oldMembers)
         val spLv = Spinner(requireContext()).apply {
-            val levels = (1..GroupLevelEngine.MAX_LEVEL).map { "Lv$it" }
+            val levels = (1..maxLevel).map { "Lv$it" }
             adapter = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, levels).also {
                 it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
-            setSelection((oldLevel - 1).coerceIn(0, GroupLevelEngine.MAX_LEVEL - 1))
+            setSelection((oldLevel - 1).coerceIn(0, maxLevel - 1))
         }
 
         val root = LinearLayout(requireContext()).apply {
@@ -260,7 +280,6 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         root.addView(sp1)
         root.addView(sp2)
         root.addView(sp3)
-        root.addView(sp4)
         root.addView(spLv)
 
         AlertDialog.Builder(requireContext())
@@ -270,12 +289,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 val members = setOf(
                     zodiacs[sp1.selectedItemPosition],
                     zodiacs[sp2.selectedItemPosition],
-                    zodiacs[sp3.selectedItemPosition],
-                    zodiacs[sp4.selectedItemPosition]
+                    zodiacs[sp3.selectedItemPosition]
                 )
 
-                if (members.size != 4) {
-                    toast("4 个生肖不能重复")
+                if (members.size != GroupLevelEngine.GROUP_SIZE) {
+                    toast("${GroupLevelEngine.GROUP_SIZE} 个生肖不能重复")
                     return@setPositiveButton
                 }
 
@@ -312,30 +330,33 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             .show()
     }
 
-    private fun pick4Zodiacs(onDone: (Set<Zodiac>) -> Unit) {
+    private fun pick3Zodiacs(onDone: (Set<Zodiac>) -> Unit) {
         val z = Zodiac.values()
         val names = z.map { it.name }.toTypedArray()
         val checked = BooleanArray(z.size)
         val selected = mutableSetOf<Int>()
 
         AlertDialog.Builder(requireContext())
-            .setTitle("请选择 4 个生肖")
+            .setTitle("请选择 ${GroupLevelEngine.GROUP_SIZE} 个生肖")
             .setMultiChoiceItems(names, checked) { _, which, isChecked ->
                 if (isChecked) selected.add(which) else selected.remove(which)
             }
             .setPositiveButton("确定") { _, _ ->
-                if (selected.size == 4) onDone(selected.map { z[it] }.toSet())
-                else toast("必须选择 4 个生肖")
+                if (selected.size == GroupLevelEngine.GROUP_SIZE) {
+                    onDone(selected.map { z[it] }.toSet())
+                } else {
+                    toast("必须选择 ${GroupLevelEngine.GROUP_SIZE} 个生肖")
+                }
             }
             .setNegativeButton("取消", null)
             .show()
     }
 
-    private fun pickInitialLevel(defaultLv: Int = 1, onDone: (Int) -> Unit) {
-        val lvNames = (1..GroupLevelEngine.MAX_LEVEL).map { "Lv$it" }.toTypedArray()
+    private fun pickInitialLevel(defaultLv: Int = 1, maxLevel: Int, onDone: (Int) -> Unit) {
+        val lvNames = (1..maxLevel).map { "Lv$it" }.toTypedArray()
         AlertDialog.Builder(requireContext())
             .setTitle("设置初始等级")
-            .setSingleChoiceItems(lvNames, defaultLv - 1) { dialog, which ->
+            .setSingleChoiceItems(lvNames, (defaultLv - 1).coerceIn(0, maxLevel - 1)) { dialog, which ->
                 onDone(which + 1)
                 dialog.dismiss()
             }

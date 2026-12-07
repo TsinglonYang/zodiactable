@@ -17,8 +17,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
-import androidx.navigation.findNavController
+import androidx.navigation.NavController
+import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.setupWithNavController
 import com.example.zodiactableapp.databinding.ActivityMainBinding
 import com.example.zodiactableapp.shared.BetSharedViewModel
@@ -28,6 +30,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private val sharedVM: BetSharedViewModel by viewModels()
+
+    private val navController: NavController
+        get() = (supportFragmentManager.findFragmentById(R.id.nav_host_fragment_activity_main)
+            as NavHostFragment).navController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 日期选择器等系统控件按简体中文显示（需在创建 DatePicker 之前设置）
@@ -40,7 +46,6 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val navController = findNavController(R.id.nav_host_fragment_activity_main)
         binding.navView.setupWithNavController(navController)
 
         buildProfileLauncher(sharedVM.getProfileIds())
@@ -77,12 +82,12 @@ class MainActivity : AppCompatActivity() {
 
             addView(ImageView(context).apply {
                 setImageResource(R.mipmap.ic_launcher)
-                contentDescription = "${profileId}${getString(R.string.app_name)}"
+                contentDescription = getString(R.string.profile_label, profileId, getString(R.string.app_name))
                 layoutParams = LinearLayout.LayoutParams(dp(64), dp(64))
             })
 
             addView(TextView(context).apply {
-                text = "${profileId}${getString(R.string.app_name)}"
+                text = getString(R.string.profile_label, profileId, getString(R.string.app_name))
                 textSize = 13f
                 gravity = Gravity.CENTER
                 maxLines = 2
@@ -196,26 +201,25 @@ class MainActivity : AppCompatActivity() {
     private fun enterProfile(profileId: Int) {
         sharedVM.switchProfile(profileId)
 
-        val navController = findNavController(R.id.nav_host_fragment_activity_main)
         if (navController.currentDestination?.id != R.id.navigation_home) {
             navController.navigate(R.id.navigation_home)
         }
 
         binding.profileLauncher.visibility = View.GONE
-        findViewById<View>(R.id.nav_host_fragment_activity_main).visibility = View.VISIBLE
-        binding.navView.visibility = View.VISIBLE
+        findViewById<View>(R.id.nav_host_fragment_activity_main).isVisible = true
+        binding.navView.isVisible = true
     }
 
     private fun showProfileLauncher() {
-        binding.profileLauncher.visibility = View.VISIBLE
-        findViewById<View>(R.id.nav_host_fragment_activity_main).visibility = View.GONE
-        binding.navView.visibility = View.GONE
+        binding.profileLauncher.isVisible = true
+        findViewById<View>(R.id.nav_host_fragment_activity_main).isVisible = false
+        binding.navView.isVisible = false
     }
 
     private fun setupBackHandling() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (binding.profileLauncher.visibility == View.VISIBLE) {
+                if (binding.profileLauncher.isVisible) {
                     finish()
                 } else {
                     showProfileLauncher()

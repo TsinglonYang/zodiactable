@@ -5,7 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 
 /**
- * 一单 15 行，每行一个 groupId + 你自定义的 initLevel（用于激活当日的等级）
+ * 一单 20 行，每行一个 groupId + 你自定义的 initLevel（用于激活当日的等级）
  */
 @Entity(
     tableName = "order_items",
@@ -22,7 +22,7 @@ import androidx.room.Index
 )
 data class OrderItemEntity(
     val orderId: Long,
-    val pos: Int,       // 1..15
-    val groupId: Int,   // 0..494
+    val pos: Int,       // 1..20
+    val groupId: Int,   // 0..219
     val initLevel: Int  // 1..18
 )

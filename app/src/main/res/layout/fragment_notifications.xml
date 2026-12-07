@@ -12,7 +12,7 @@
         android:id="@+id/tvDate"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="当前日期：-"
+        android:text="@string/home_current_date_placeholder"
         android:textSize="18sp"
         android:textStyle="bold" />
 
@@ -21,7 +21,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:text="选择日期" />
+        android:text="@string/action_pick_date" />
 
     <!-- 当年生肖（只需设置一次，可随时改） -->
     <TextView
@@ -29,7 +29,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="当年生肖：未设置"
+        android:text="@string/notifications_year_zodiac_unset"
         android:textSize="16sp"
         android:textStyle="bold" />
 
@@ -44,7 +44,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="保存当年生肖" />
+        android:text="@string/notifications_save_year_zodiac" />
 
     <!-- 当日开奖 -->
     <TextView
@@ -52,7 +52,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:text="本日开奖：未录入"
+        android:text="@string/notifications_draw_not_recorded"
         android:textSize="16sp"
         android:textStyle="bold" />
 
@@ -67,7 +67,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="确认录入开奖" />
+        android:text="@string/notifications_confirm_draw" />
 
     <!-- ✅ 导出汇总表图片 -->
     <Button
@@ -75,7 +75,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:text="导出本页汇总表为图片" />
+        android:text="@string/notifications_export_summary_image" />
 
     <!-- 汇总提示 -->
     <TextView
@@ -83,7 +83,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:text="汇总：-"
+        android:text="@string/notifications_summary_placeholder"
         android:textSize="14sp" />
 
     <TextView
@@ -91,7 +91,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="汇总表档案：-"
+        android:text="@string/notifications_summary_profile_placeholder"
         android:textSize="15sp"
         android:textStyle="bold" />
 

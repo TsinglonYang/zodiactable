@@ -8,7 +8,7 @@ import androidx.room.PrimaryKey
  */
 @Entity(tableName = "group_init")
 data class GroupInitEntity(
-    @PrimaryKey val groupId: Int,      // 0..494
+    @PrimaryKey val groupId: Int,      // 0..219
     val activationDateKey: String,     // yyyy-MM-dd
     val initLevel: Int                 // 1..18
 )

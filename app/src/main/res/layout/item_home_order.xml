@@ -11,7 +11,7 @@
         android:id="@+id/tvOrderTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="第 1 号单"
+        android:text="@string/home_order_title_placeholder"
         android:textSize="16sp"
         android:textStyle="bold" />
 
@@ -20,7 +20,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="创建日期：2026-02-20   组数：15/15"
+        android:text="@string/home_order_sub_placeholder"
         android:textSize="13sp" />
 
     <!-- ✅ 可选：显示初始等级摘要（避免你代码里引用 tvLevel 报错） -->
@@ -37,7 +37,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="查看" />
+            android:text="@string/action_view" />
 
         <Button
             android:id="@+id/btnEdit"
@@ -45,7 +45,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="编辑" />
+            android:text="@string/action_edit" />
 
         <Button
             android:id="@+id/btnRenumber"
@@ -53,7 +53,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="单号" />
+            android:text="@string/label_order_no" />
 
         <Button
             android:id="@+id/btnDelete"
@@ -61,7 +61,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="删除" />
+            android:text="@string/action_delete" />
     </LinearLayout>
 
 </LinearLayout>

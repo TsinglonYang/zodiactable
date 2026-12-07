@@ -16,6 +16,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.createBitmap
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -36,20 +37,16 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     private lateinit var adapter: ZodiacTableAdapter
     private val zodiacList = Zodiac.values().toList()
 
-    // 18级：第一类（不含当年生肖的小组）
+    // A 类（不含当年生肖）：1-22 级
     private val amountsTypeA = intArrayOf(
-        0, 0, 0,
-        10, 15, 25, 35, 55,
-        80, 125, 190, 290, 440,
-        665, 1010, 1530, 2320, 3530
+        8, 11, 15, 20, 27, 36, 48, 65, 87, 117, 157,
+        211, 283, 380, 510, 686, 920, 1236, 1660, 2230, 3000, 4025
     )
 
-    // 18级：第二类（含当年生肖的小组）
+    // B 类（含当年生肖）：1-20 级
     private val amountsTypeB = intArrayOf(
-        0, 0, 0,
-        10, 20, 30, 45, 70,
-        110, 175, 270, 425, 670,
-        1045, 1640, 2570, 4050, 6500
+        8, 11, 16, 22, 30, 41, 57, 79, 109, 150,
+        208, 288, 398, 550, 760, 1050, 1452, 2010, 2780, 3850
     )
 
     private lateinit var headerRow: LinearLayout
@@ -144,23 +141,34 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         val order = sharedVM.selectedOrder.value
 
         val yearZodiac = readYearZodiac()
-        tvYearZodiac.text = "当年生肖：${yearZodiac?.name ?: "未设置"}"
+        tvYearZodiac.text = getString(R.string.label_year_zodiac, yearZodiac?.name ?: "未设置")
 
         val draw = sharedVM.getDraw(dateKey)
         val drawText = draw?.name ?: "未录入"
 
         if (order == null) {
             adapter.submit(emptyList())
-            tvCurrentOrder.text = "档案：${sharedVM.getCurrentProfileLabel()}  日期：$dateKey  开奖：$drawText  当前：-（请在 Home 点击某一单）"
-            tvTotalAmount.text = "总金额：￥0"
+            tvCurrentOrder.text = getString(
+                R.string.dashboard_no_order_info,
+                sharedVM.getCurrentProfileLabel(),
+                dateKey,
+                drawText
+            )
+            tvTotalAmount.text = getString(R.string.label_total_amount, 0)
             return
         }
 
-        tvCurrentOrder.text = "档案：${sharedVM.getCurrentProfileLabel()}  日期：$dateKey  开奖：$drawText  当前：第 ${order.orderNo} 号单"
+        tvCurrentOrder.text = getString(
+            R.string.dashboard_current_order_info,
+            sharedVM.getCurrentProfileLabel(),
+            dateKey,
+            drawText,
+            order.orderNo
+        )
 
         val result = buildTable(order.groupIds, dateKey, yearZodiac)
         adapter.submit(result.rows)
-        tvTotalAmount.text = "总金额：￥${result.totalAmount}"
+        tvTotalAmount.text = getString(R.string.label_total_amount, result.totalAmount)
     }
 
     private fun readYearZodiac(): Zodiac? {
@@ -177,11 +185,11 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
 
     private fun buildTable(groupIds: List<Int>, dateKey: String, yearZodiac: Zodiac?): TableResult {
         val rows = mutableListOf<ZodiacTableRow>()
-        val columnSum = IntArray(zodiacList.size) { 0 }
-        val nonZeroCount = IntArray(zodiacList.size) { 0 }
+        val columnSum = IntArray(zodiacList.size)
+        val nonZeroCount = IntArray(zodiacList.size)
         var totalAmount = 0
 
-        groupIds.take(15).forEachIndexed { index, gid ->
+        groupIds.take(sharedVM.groupsPerOrder).forEachIndexed { index, gid ->
             val members = sharedVM.getGroupMembers(gid)
             val level = sharedVM.getGroupLevelForDate(gid, dateKey) // 1..18
             val money = moneyForLevel(level, members, yearZodiac)
@@ -208,12 +216,12 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             )
         )
 
-        // 调整行 = 小计 - 该生肖 5 次出现中数值非 0 的个数 × 10
+        // 调整行 = 小计 - 该生肖金额非 0 的出现次数 × 8
         rows.add(
             ZodiacTableRow(
                 label = "调整",
                 values = columnSum.indices.map { i ->
-                    (columnSum[i] - nonZeroCount[i] * 10) as Int?
+                    (columnSum[i] - nonZeroCount[i] * 8) as Int?
                 }
             )
         )
@@ -222,10 +230,10 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     }
 
     private fun moneyForLevel(level: Int, members: Set<Zodiac>, yearZodiac: Zodiac?): Int {
-        val lv = level.coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
-        val idx = lv - 1
         val useB = (yearZodiac != null && members.contains(yearZodiac))
-        return if (useB) amountsTypeB[idx] else amountsTypeA[idx]
+        val arr = if (useB) amountsTypeB else amountsTypeA
+        val idx = (level - GroupLevelEngine.MIN_LEVEL).coerceIn(0, arr.lastIndex)
+        return arr[idx]
     }
 
     // ===== 表头 =====
@@ -285,7 +293,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     private fun drawTextViewOffscreen(src: TextView, width: Int): Bitmap {
         val tv = TextView(requireContext()).apply {
             text = src.text
-            textSize = src.textSize / resources.displayMetrics.scaledDensity
+            textSize = src.textSize / (resources.displayMetrics.density * resources.configuration.fontScale)
             typeface = src.typeface
             gravity = src.gravity
             setTextColor(src.currentTextColor)
@@ -299,7 +307,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         tv.measure(wSpec, hSpec)
         tv.layout(0, 0, width, tv.measuredHeight)
 
-        val bmp = Bitmap.createBitmap(width, max(tv.measuredHeight, 1), Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(width, max(tv.measuredHeight, 1))
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
         tv.draw(c)
@@ -324,7 +332,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         row.measure(wSpec, hSpec)
         row.layout(0, 0, width, row.measuredHeight)
 
-        val bmp = Bitmap.createBitmap(width, max(row.measuredHeight, 1), Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(width, max(row.measuredHeight, 1))
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
         row.draw(c)
@@ -332,7 +340,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     }
 
     private fun drawRecyclerViewToBitmapFull(rv: RecyclerView, width: Int): Bitmap {
-        val ad = rv.adapter ?: return Bitmap.createBitmap(width, 1, Bitmap.Config.ARGB_8888)
+        val ad = rv.adapter ?: return createBitmap(width, 1)
 
         val bitmaps = ArrayList<Bitmap>(ad.itemCount)
         var totalH = 0
@@ -347,7 +355,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             item.measure(wSpec, hSpec)
             item.layout(0, 0, width, item.measuredHeight)
 
-            val bmp = Bitmap.createBitmap(width, max(item.measuredHeight, 1), Bitmap.Config.ARGB_8888)
+            val bmp = createBitmap(width, max(item.measuredHeight, 1))
             val c = Canvas(bmp)
             c.drawColor(Color.WHITE)
             item.draw(c)
@@ -356,7 +364,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             totalH += item.measuredHeight
         }
 
-        val out = Bitmap.createBitmap(width, max(totalH, 1), Bitmap.Config.ARGB_8888)
+        val out = createBitmap(width, max(totalH, 1))
         val canvas = Canvas(out)
         canvas.drawColor(Color.WHITE)
 
@@ -391,7 +399,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         val totalHeight =
             titleBmp.height + yearBmp.height + headerBmp.height + tableBmp.height + totalBmp.height
 
-        val out = Bitmap.createBitmap(width, max(totalHeight, 1), Bitmap.Config.ARGB_8888)
+        val out = createBitmap(width, max(totalHeight, 1))
         val canvas = Canvas(out)
         canvas.drawColor(Color.WHITE)
 

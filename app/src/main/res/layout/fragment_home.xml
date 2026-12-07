@@ -10,7 +10,7 @@
         android:id="@+id/tvCurrentProfile"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="当前应用：1三单助手"
+        android:text="@string/home_current_profile_placeholder"
         android:textSize="18sp"
         android:textStyle="bold" />
 
@@ -19,7 +19,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="当前日期：-"
+        android:text="@string/home_current_date_placeholder"
         android:textSize="18sp"
         android:textStyle="bold" />
 
@@ -28,7 +28,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:text="选择日期" />
+        android:text="@string/action_pick_date" />
 
     <!-- ✅ 用你原来的按钮名 btnSelectGroup -->
     <Button
@@ -36,14 +36,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:text="新增 / 选择 4 个生肖（添加到当前大单）" />
+        android:text="@string/home_add_groups" />
 
     <TextView
         android:id="@+id/tvSelectedGroups"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="大组列表（0 单）"
+        android:text="@string/home_group_list_placeholder"
         android:textSize="14sp" />
 
     <!-- ✅ 订单列表滚动区：最后一单不会被遮挡 -->

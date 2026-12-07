@@ -11,7 +11,7 @@
         android:id="@+id/tvCurrentOrder"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="日期：- 当前：-"
+        android:text="@string/dashboard_header_placeholder"
         android:textStyle="bold"
         android:textSize="16sp" />
 
@@ -20,7 +20,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:text="当年生肖：根据农历生肖年选择"
+        android:text="@string/dashboard_year_zodiac_hint"
         android:textSize="15sp" />
 
     <Button
@@ -28,7 +28,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="导出当前单表格为图片" />
+        android:text="@string/dashboard_export_image" />
 
     <!-- 表头：横向滚动 -->
     <HorizontalScrollView
@@ -67,7 +67,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="总金额：￥0"
+        android:text="@string/dashboard_total_amount_placeholder"
         android:textStyle="bold"
         android:textSize="16sp" />
 

@@ -13,8 +13,10 @@ class ZodiacTableAdapter(
 ) : RecyclerView.Adapter<ZodiacTableAdapter.VH>() {
 
     fun submit(newRows: List<ZodiacTableRow>) {
+        val oldSize = rows.size
+        if (oldSize > 0) notifyItemRangeRemoved(0, oldSize)
         rows = newRows
-        notifyDataSetChanged()
+        if (newRows.isNotEmpty()) notifyItemRangeInserted(0, newRows.size)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {

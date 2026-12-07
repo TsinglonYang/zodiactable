@@ -2,11 +2,13 @@ package com.example.zodiactableapp.shared
 
 import android.app.Application
 import android.content.Context
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.example.zodiactableapp.BuildConfig
 import com.example.zodiactableapp.model.Zodiac
 import com.example.zodiactableapp.shared.db.AppDatabase
 import com.example.zodiactableapp.shared.db.DrawEntity
@@ -24,7 +26,7 @@ import java.util.Locale
 data class BetOrder(
     val id: Long,
     var orderNo: Int,
-    val groupIds: List<Int>,      // 顺序=pos(1..15)
+    val groupIds: List<Int>,      // 顺序=pos(1..20)
     val createdDateKey: String
 )
 
@@ -39,13 +41,18 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         private const val PROFILE_META_PREFS = "zodiac_table_prefs"
         private const val KEY_YEAR_ZODIAC_PREFIX = "year_zodiac_profile_"
         private const val LEGACY_DB_NAME = "zodiac_table.db"
-        private const val DEFAULT_SEED_ORDER_COUNT = 3
-        private const val LEGACY_SEED_ORDER_COUNT = 15
-        private const val DEFAULT_SEED_VERSION = 5
+        // BuildConfig 由 flavor 注入：所有版本统一 20 组/单，two=2单，three=3单，four=4单
+        private val DEFAULT_SEED_ORDER_COUNT = BuildConfig.SEED_ORDER_COUNT
+        private val GROUPS_PER_ORDER = BuildConfig.GROUPS_PER_ORDER
+        // v6：小组由 4 个生肖改为 3 个生肖，每单 20 组（旧数据不兼容，升级时重建）
+        private const val DEFAULT_SEED_VERSION = 6
         private const val DEFAULT_SEED_DATE = "2026-01-01"
         private const val KEY_DEFAULT_SEED_VERSION_PREFIX = "default_seed_version_"
         private const val SEED_ORDER_ID_BASE = 1700000000000L
     }
+
+    /** 当前版本每单的小组数量（20） */
+    val groupsPerOrder: Int get() = GROUPS_PER_ORDER
 
     private val appContext = app.applicationContext
     private val profilePrefs =
@@ -67,11 +74,13 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     private var orderDao = db.orderDao()
     private var levelOverrideDao = db.levelOverrideDao()
 
-    // ========= 基础：495 组合 =========
+    // ========= 基础：220 组合（12 选 3） =========
     private val allGroups: List<Set<Zodiac>> = buildAllGroups()
 
     fun findGroupId(members: Set<Zodiac>): Int {
-        require(members.size == 4) { "必须选择 4 个生肖" }
+        require(members.size == GroupLevelEngine.GROUP_SIZE) {
+            "必须选择 ${GroupLevelEngine.GROUP_SIZE} 个生肖"
+        }
         val idx = allGroups.indexOf(members)
         require(idx >= 0) { "非法组合：$members" }
         return idx
@@ -88,7 +97,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSelectedDate(dateKey: String) {
         _selectedDate.value = dateKey
-        profilePrefs.edit().putString(selectedDateKey(currentProfileId), dateKey).apply()
+        profilePrefs.edit { putString(selectedDateKey(currentProfileId), dateKey) }
         clearLevelCache()
     }
 
@@ -97,6 +106,44 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     fun getCurrentProfileId(): Int = _currentProfile.value ?: currentProfileId
 
     fun getCurrentProfileLabel(): String = "${getCurrentProfileId()}号档案"
+
+    // ========= 当年生肖：决定 A/B 类（金额表 + 等级上限） =========
+    private val yearZodiacPrefs by lazy {
+        appContext.getSharedPreferences(PROFILE_META_PREFS, Context.MODE_PRIVATE)
+    }
+
+    fun getYearZodiac(): Zodiac? {
+        val name = yearZodiacPrefs.getString(
+            "$KEY_YEAR_ZODIAC_PREFIX${getCurrentProfileId()}",
+            null
+        ) ?: return null
+        return runCatching { Zodiac.valueOf(name) }.getOrNull()
+    }
+
+    fun setYearZodiac(zodiac: Zodiac) {
+        yearZodiacPrefs.edit {
+            putString("$KEY_YEAR_ZODIAC_PREFIX${getCurrentProfileId()}", zodiac.name)
+        }
+        // 当年生肖决定 A/B 类上限，变化后必须重算历史等级
+        clearLevelCache()
+    }
+
+    /** 当前当年生肖下，该小组的等级上限：含当年生肖为 B 类（20），否则 A 类（22）。 */
+    fun maxLevelFor(groupId: Int): Int {
+        require(groupId in allGroups.indices) { "groupId 越界：$groupId" }
+        return maxLevelForMembers(allGroups[groupId])
+    }
+
+    fun maxLevelFor(members: Collection<Zodiac>): Int = maxLevelForMembers(members)
+
+    private fun maxLevelForMembers(members: Collection<Zodiac>): Int {
+        val yearZodiac = getYearZodiac()
+        return if (yearZodiac != null && members.contains(yearZodiac)) {
+            GroupLevelEngine.MAX_LEVEL_B
+        } else {
+            GroupLevelEngine.MAX_LEVEL_A
+        }
+    }
 
     fun getProfileIds(): List<Int> = _profileIds.value ?: profileIdsValue.toList()
 
@@ -115,11 +162,9 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         persistProfileIds()
         _profileIds.value = profileIdsValue.toList()
 
-        profilePrefs.edit().remove(selectedDateKey(profileId)).apply()
+        profilePrefs.edit { remove(selectedDateKey(profileId)) }
         appContext.getSharedPreferences(PROFILE_META_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .remove("$KEY_YEAR_ZODIAC_PREFIX$profileId")
-            .apply()
+            .edit { remove("$KEY_YEAR_ZODIAC_PREFIX$profileId") }
         AppDatabase.delete(appContext, databaseNameForProfile(profileId))
 
         if (currentProfileId == profileId) {
@@ -173,7 +218,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     fun getInitialLevel(groupId: Int): Int {
         require(groupId in 0 until GroupLevelEngine.GROUP_COUNT) { "groupId 越界：$groupId" }
         if (activationDate[groupId] == null) return GroupLevelEngine.MIN_LEVEL
-        return initialLevel[groupId].coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
+        return initialLevel[groupId].coerceIn(GroupLevelEngine.MIN_LEVEL, maxLevelFor(groupId))
     }
 
     // ========= ✅ 新增：按日期覆盖的“实时等级” =========
@@ -191,7 +236,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
 
     // ========= 历史等级计算（按日期缓存） =========
     private val engine = GroupLevelEngine(allGroups)
-    private val levelCache = HashMap<String, IntArray>() // dateKey -> levels(495)
+    private val levelCache = HashMap<String, IntArray>() // dateKey -> levels(220)
 
     private fun clearLevelCache() {
         levelCache.clear()
@@ -221,6 +266,16 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         val levels = IntArray(GroupLevelEngine.GROUP_COUNT) { GroupLevelEngine.MIN_LEVEL }
         val activeBet = BooleanArray(GroupLevelEngine.GROUP_COUNT) { false }
 
+        // A 类（不含当年生肖）上限 22；B 类（含当年生肖）上限 20
+        val yearZodiac = getYearZodiac()
+        val maxLevels = IntArray(GroupLevelEngine.GROUP_COUNT) { gid ->
+            if (yearZodiac != null && allGroups[gid].contains(yearZodiac)) {
+                GroupLevelEngine.MAX_LEVEL_B
+            } else {
+                GroupLevelEngine.MAX_LEVEL_A
+            }
+        }
+
         for (d in dates) {
             // 1) 当天激活：设置初始等级 + 标记已激活（参与 contains-draw 置1 规则）
             for (gid in 0 until GroupLevelEngine.GROUP_COUNT) {
@@ -228,7 +283,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
                     activeBet[gid] = true
                     levels[gid] = initialLevel[gid].coerceIn(
                         GroupLevelEngine.MIN_LEVEL,
-                        GroupLevelEngine.MAX_LEVEL
+                        maxLevels[gid]
                     )
                 }
             }
@@ -236,7 +291,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
             // 2) 当天有开奖才推进
             val draw = draws[d]
             if (draw != null) {
-                val next = engine.evolveOneDay(levels, activeBet, draw)
+                val next = engine.evolveOneDay(levels, activeBet, draw, maxLevels)
                 for (i in levels.indices) levels[i] = next[i]
             }
 
@@ -245,7 +300,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
             if (!overridesToday.isNullOrEmpty()) {
                 overridesToday.forEach { (gid, lv) ->
                     if (gid in 0 until GroupLevelEngine.GROUP_COUNT) {
-                        levels[gid] = lv.coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
+                        levels[gid] = lv.coerceIn(GroupLevelEngine.MIN_LEVEL, maxLevels[gid])
                     }
                 }
             }
@@ -258,15 +313,16 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     // ========= 对外：新增/删除/改序号/选中 =========
 
     /**
-     * 新增一单（15 个 groupId）并为每个小组设置初始等级（1..18）
+     * 新增一单（GROUPS_PER_ORDER 个 groupId）并为每个小组设置初始等级
+     * （A 类最高 22 级，B 类最高 20 级）
      * createdDateKey = 当前 selectedDate
      */
     fun addOrder(
         groupIds: List<Int>,
         initLevels: Map<Int, Int>
     ) {
-        val cleaned = groupIds.distinct().take(15)
-        require(cleaned.size == 15) { "一单必须正好 15 个小组" }
+        val cleaned = groupIds.distinct().take(GROUPS_PER_ORDER)
+        require(cleaned.size == GROUPS_PER_ORDER) { "一单必须正好 $GROUPS_PER_ORDER 个小组" }
         require(cleaned.all { it in 0 until GroupLevelEngine.GROUP_COUNT }) { "存在非法 groupId" }
         require(cleaned.all { !isGroupUsed(it) }) { "存在已被其他大组使用的小组" }
 
@@ -280,7 +336,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
                 activationDate[gid] = dateKey
                 initialLevel[gid] = (initLevels[gid] ?: GroupLevelEngine.MIN_LEVEL).coerceIn(
                     GroupLevelEngine.MIN_LEVEL,
-                    GroupLevelEngine.MAX_LEVEL
+                    maxLevelFor(gid)
                 )
             }
         }
@@ -311,7 +367,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
                     groupId = gid,
                     initLevel = (initLevels[gid] ?: GroupLevelEngine.MIN_LEVEL).coerceIn(
                         GroupLevelEngine.MIN_LEVEL,
-                        GroupLevelEngine.MAX_LEVEL
+                        maxLevelFor(gid)
                     )
                 )
             }
@@ -397,7 +453,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
 
     // ========= ✅ Home“编辑”用：改生肖 + 改“当前日期实时等级” =========
     /**
-     * @param index 0..14（对应 pos=1..15）
+     * @param index 0 起始（对应 pos=1..GROUPS_PER_ORDER）
      * @param newLevel 1..18（实时等级覆盖）
      */
     fun updateOrderGroupCurrentLevel(
@@ -406,8 +462,10 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         newMembers: Set<Zodiac>,
         newLevel: Int
     ) {
-        require(index in 0 until 15) { "index 必须在 0..14" }
-        require(newMembers.size == 4) { "必须是4个不重复生肖" }
+        require(index in 0 until GROUPS_PER_ORDER) { "index 必须在 0..${GROUPS_PER_ORDER - 1}" }
+        require(newMembers.size == GroupLevelEngine.GROUP_SIZE) {
+            "必须是${GroupLevelEngine.GROUP_SIZE}个不重复生肖"
+        }
 
         val order = ordersInternal.firstOrNull { it.id == orderId }
             ?: error("找不到订单：$orderId")
@@ -417,7 +475,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         val oldIds = order.groupIds.toMutableList()
         val oldGid = oldIds[index]
         val newGid = findGroupId(newMembers)
-        val lv = newLevel.coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
+        val lv = newLevel.coerceIn(GroupLevelEngine.MIN_LEVEL, maxLevelFor(newGid))
         var changedGroup = false
         var releasedGroupIds: List<Int> = emptyList()
 
@@ -481,10 +539,10 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     private fun activateGroupForOrder(groupId: Int, dateKey: String, level: Int) {
         if (groupId !in 0 until GroupLevelEngine.GROUP_COUNT) return
         activationDate[groupId] = dateKey
-        initialLevel[groupId] = level.coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
+        initialLevel[groupId] = level.coerceIn(GroupLevelEngine.MIN_LEVEL, maxLevelFor(groupId))
     }
 
-    // ========= ✅ 首次启动：恢复 + 若DB空则注入默认15单 =========
+    // ========= ✅ 首次启动：恢复 + 若DB空则注入默认单 =========
     init {
         loadActiveProfile()
     }
@@ -505,7 +563,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
                 activationDate[gi.groupId] = gi.activationDateKey
                 initialLevel[gi.groupId] = gi.initLevel.coerceIn(
                     GroupLevelEngine.MIN_LEVEL,
-                    GroupLevelEngine.MAX_LEVEL
+                    GroupLevelEngine.MAX_LEVEL_A
                 )
             }
         }
@@ -543,75 +601,38 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
 
     private data class SeedItem(val members: Set<Zodiac>, val level: Int)
 
-    private fun legacySeedOrderIds(): Set<Long> =
-        (1..LEGACY_SEED_ORDER_COUNT).map { defaultSeedOrderId(it) }.toSet()
-
     private fun defaultSeedVersionKey(profileId: Int): String =
         "$KEY_DEFAULT_SEED_VERSION_PREFIX$profileId"
 
     private fun markDefaultSeedCurrent(profileId: Int) {
-        profilePrefs.edit()
-            .putInt(defaultSeedVersionKey(profileId), DEFAULT_SEED_VERSION)
-            .apply()
+        profilePrefs.edit { putInt(defaultSeedVersionKey(profileId), DEFAULT_SEED_VERSION) }
     }
 
-    private fun matchesCurrentDefaultSeed(order: BetOrder): Boolean {
-        val orderNo = (order.id - SEED_ORDER_ID_BASE).toInt()
-        if (orderNo !in 1..DEFAULT_SEED_ORDER_COUNT) return false
-
-        val expectedGroupIds = defaultSeedItems()[orderNo - 1].map { findGroupId(it.members) }
-        return order.createdDateKey == DEFAULT_SEED_DATE &&
-            order.groupIds == expectedGroupIds
-    }
-
-    private suspend fun replaceLegacyDefaultSeedIfNeeded(profileId: Int): Boolean {
-        val legacySeedIds = legacySeedOrderIds()
-        val currentSeedIds = defaultSeedOrderIds()
-        val legacyOrders = ordersInternal.filter { it.id in legacySeedIds }
-        val hasLegacyExtraOrders = legacyOrders.any { it.id !in currentSeedIds }
+    /**
+     * v6 起小组模型由「4 个生肖 / 15 组」改为「3 个生肖 / 20 组」，旧 groupId 无法映射。
+     * 升级时清空订单相关数据（保留开奖记录），随后重新写入默认单。
+     */
+    private suspend fun resetOrdersForGroupModelIfNeeded(profileId: Int): Boolean {
         val seedVersion = profilePrefs.getInt(defaultSeedVersionKey(profileId), 0)
-
-        if (seedVersion >= DEFAULT_SEED_VERSION && !hasLegacyExtraOrders) return false
-
-        if (legacyOrders.isEmpty()) {
-            markDefaultSeedCurrent(profileId)
-            return false
-        }
-
-        val hasMissingCurrentSeedOrders = currentSeedIds.any { id ->
-            legacyOrders.none { it.id == id }
-        }
-        val hasChangedCurrentSeedContent = legacyOrders
-            .filter { it.id in currentSeedIds }
-            .any { !matchesCurrentDefaultSeed(it) }
-
-        if (!hasLegacyExtraOrders && !hasMissingCurrentSeedOrders && !hasChangedCurrentSeedContent) {
-            markDefaultSeedCurrent(profileId)
-            return false
-        }
-
-        val legacyGroupIds = legacyOrders.flatMap { it.groupIds }.toSet()
-        val remainingGroupIds = ordersInternal
-            .asSequence()
-            .filter { it.id !in legacySeedIds }
-            .flatMap { it.groupIds.asSequence() }
-            .toSet()
-        val releasedGroupIds = legacyGroupIds - remainingGroupIds
-        val seed = defaultSeedItems()
-        validateDefaultSeed(seed)
+        if (seedVersion >= DEFAULT_SEED_VERSION) return false
 
         db.withTransaction {
-            legacySeedIds.forEach { orderId ->
-                orderDao.deleteItemsOfOrder(orderId)
-                orderDao.deleteOrder(orderId)
-            }
-            releasedGroupIds.forEach { gid ->
-                groupInitDao.delete(gid)
-                levelOverrideDao.deleteByGroupId(gid)
-            }
-            insertDefaultSeedOrders(seed, existingSeedIds = emptySet())
+            orderDao.clearAll()
+            orderDao.clearAllItems()
+            groupInitDao.clear()
+            levelOverrideDao.clear()
         }
 
+        ordersInternal.clear()
+        usedGroupIds.clear()
+        levelOverrides.clear()
+        for (i in 0 until GroupLevelEngine.GROUP_COUNT) {
+            activationDate[i] = null
+            initialLevel[i] = GroupLevelEngine.MIN_LEVEL
+        }
+        _selectedOrder.postValue(null)
+        _orders.postValue(emptyList())
+        clearLevelCache()
         markDefaultSeedCurrent(profileId)
         return true
     }
@@ -628,7 +649,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         if (!forceReload && profileId == currentProfileId) return
 
         currentProfileId = profileId
-        profilePrefs.edit().putInt(KEY_CURRENT_PROFILE, profileId).apply()
+        profilePrefs.edit { putInt(KEY_CURRENT_PROFILE, profileId) }
         _currentProfile.value = profileId
         _selectedDate.value = loadSelectedDateForProfile(profileId)
 
@@ -667,9 +688,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun persistProfileIds() {
-        profilePrefs.edit()
-            .putString(KEY_PROFILE_IDS, profileIdsValue.joinToString(","))
-            .apply()
+        profilePrefs.edit { putString(KEY_PROFILE_IDS, profileIdsValue.joinToString(",")) }
     }
 
     private fun loadSelectedDateForProfile(profileId: Int): String {
@@ -700,12 +719,11 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         loadProfileJob?.cancel()
         val profileId = currentProfileId
         loadProfileJob = viewModelScope.launch(Dispatchers.IO) {
-            restoreFromDb()
+            // 小组模型变更时先重建订单数据（旧 groupId 无法映射到新组合），
+            // 避免旧数据短暂进入 LiveData 后被界面读取
+            resetOrdersForGroupModelIfNeeded(profileId)
 
-            val migratedDefaultSeed = replaceLegacyDefaultSeedIfNeeded(profileId)
-            if (migratedDefaultSeed) {
-                restoreFromDb()
-            }
+            restoreFromDb()
 
             val seedOrderIds = defaultSeedOrderIds()
             val existingSeedIds = ordersInternal
@@ -717,7 +735,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
                 ordersInternal.all { it.id in seedOrderIds }
 
             if (ordersInternal.isEmpty() || isPartialDefaultSeed) {
-                seedDefault15OrdersToDb(existingSeedIds)
+                seedDefaultOrdersToDb(existingSeedIds)
                 markDefaultSeedCurrent(profileId)
                 restoreFromDb()
             }
@@ -733,69 +751,113 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     private fun defaultSeedOrderIds(): Set<Long> =
         (1..DEFAULT_SEED_ORDER_COUNT).map { defaultSeedOrderId(it) }.toSet()
 
-    private fun defaultSeedItems(): List<List<SeedItem>> = listOf(
-        // 第1号单：15 组；每只生肖恰好出现 5 次，任意两只生肖至少同组一次
+    // 统一种子表：4 单，每单 20 组，每组 3 个生肖；每只生肖每单出现 5 次
+    // two 版取前 2 单，three 版取前 3 单，four 版取全部 4 单
+    private fun defaultSeedItems(): List<List<SeedItem>> =
+        masterSeedOrders().take(DEFAULT_SEED_ORDER_COUNT)
+
+    private fun masterSeedOrders(): List<List<SeedItem>> = listOf(
+        // 第1号单
         listOf(
-            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.虎, Zodiac.兔), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.蛇, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.马, Zodiac.猴), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.龙, Zodiac.鸡, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.羊, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.龙, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.猴, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.马, Zodiac.羊, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.猴, Zodiac.狗, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.羊, Zodiac.猴), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.鸡, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.羊, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.马, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.兔, Zodiac.羊, Zodiac.猴, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.龙, Zodiac.蛇, Zodiac.马, Zodiac.狗), 1)
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.羊, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.龙, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.猴, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.蛇, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.羊, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.羊, Zodiac.猴, Zodiac.狗), 1)
         ),
-        // 第2号单：15 组；每只生肖恰好出现 5 次，任意两只生肖至少同组一次
+        // 第2号单
         listOf(
-            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.兔, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.龙, Zodiac.马), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.蛇, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.猴, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.羊, Zodiac.猴, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.龙, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.猴, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.羊, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.龙, Zodiac.羊), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.羊, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.蛇, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.马, Zodiac.猴), 1),
-            SeedItem(setOf(Zodiac.龙, Zodiac.猴, Zodiac.狗, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.鸡, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.马, Zodiac.羊, Zodiac.鸡, Zodiac.猪), 1)
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.龙), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.马, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.羊, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.马, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.猴, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.蛇, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.鸡, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.蛇, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.马, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.猴, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.羊, Zodiac.鸡, Zodiac.狗), 1)
         ),
-        // 第3号单：15 组；每只生肖恰好出现 5 次，任意两只生肖至少同组一次
+        // 第3号单
         listOf(
-            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.羊, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.蛇, Zodiac.羊), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.马, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.龙, Zodiac.马), 1),
-            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.猴, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.龙, Zodiac.猴), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.龙, Zodiac.蛇), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.猴, Zodiac.鸡), 1),
-            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.马, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.羊, Zodiac.猴), 1),
-            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.狗, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.兔, Zodiac.鸡, Zodiac.狗, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.龙, Zodiac.羊, Zodiac.鸡, Zodiac.狗), 1),
-            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.鸡, Zodiac.猪), 1),
-            SeedItem(setOf(Zodiac.马, Zodiac.羊, Zodiac.猴, Zodiac.猪), 1)
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.龙), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.猴, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.龙, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.猴, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.马, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.羊, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.蛇, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.羊, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.羊, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.鸡, Zodiac.猪), 1)
+        ),
+        // 第4号单
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.龙, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.龙, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.马, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.蛇, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.鸡, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.马, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.猴, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.猴, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.羊, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.羊, Zodiac.狗, Zodiac.猪), 1)
         )
     )
 
     private fun validateDefaultSeed(seed: List<List<SeedItem>>) {
         require(seed.size == DEFAULT_SEED_ORDER_COUNT)
-        require(seed.all { it.size == 15 })
+        require(seed.all { it.size == GROUPS_PER_ORDER })
+        require(seed.all { order -> order.all { it.members.size == GroupLevelEngine.GROUP_SIZE } })
     }
 
-    private suspend fun seedDefault15OrdersToDb(existingSeedIds: Set<Long> = emptySet()) {
+    private suspend fun seedDefaultOrdersToDb(existingSeedIds: Set<Long> = emptySet()) {
         val seed = defaultSeedItems()
         validateDefaultSeed(seed)
 
@@ -819,7 +881,7 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
             orderItems.forEach { item ->
                 val gid = findGroupId(item.members)
                 groupIds.add(gid)
-                initMap[gid] = item.level.coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
+                initMap[gid] = item.level.coerceIn(GroupLevelEngine.MIN_LEVEL, maxLevelFor(gid))
             }
 
             orderDao.upsertOrder(
@@ -861,11 +923,10 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     private fun buildAllGroups(): List<Set<Zodiac>> {
         val result = mutableListOf<Set<Zodiac>>()
         val z = Zodiac.values()
-        for (i in 0 until z.size - 3)
-            for (j in i + 1 until z.size - 2)
-                for (k in j + 1 until z.size - 1)
-                    for (l in k + 1 until z.size)
-                        result.add(setOf(z[i], z[j], z[k], z[l]))
+        for (i in 0 until z.size - 2)
+            for (j in i + 1 until z.size - 1)
+                for (k in j + 1 until z.size)
+                    result.add(setOf(z[i], z[j], z[k]))
         return result
     }
 }

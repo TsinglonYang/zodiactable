@@ -15,7 +15,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:menu="@menu/bottom_nav_menu" />
 
-    <fragment
+    <androidx.fragment.app.FragmentContainerView
         android:id="@+id/nav_host_fragment_activity_main"
         android:name="androidx.navigation.fragment.NavHostFragment"
         android:layout_width="0dp"
@@ -44,7 +44,7 @@
             android:id="@+id/tvLauncherTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="选择应用"
+            android:text="@string/launcher_choose_app"
             android:textSize="24sp"
             android:textStyle="bold" />
 

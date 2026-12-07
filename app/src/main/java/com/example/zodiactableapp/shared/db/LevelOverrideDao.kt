@@ -19,4 +19,7 @@ interface LevelOverrideDao {
 
     @Query("DELETE FROM level_override WHERE groupId = :groupId")
     suspend fun deleteByGroupId(groupId: Int)
+
+    @Query("DELETE FROM level_override")
+    suspend fun clear()
 }

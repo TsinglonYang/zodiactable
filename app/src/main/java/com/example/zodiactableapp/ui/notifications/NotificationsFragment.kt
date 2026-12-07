@@ -2,7 +2,6 @@ package com.example.zodiactableapp.ui.notifications
 
 import android.app.DatePickerDialog
 import android.content.ContentValues
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,6 +11,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.view.View
 import android.widget.*
+import androidx.core.graphics.createBitmap
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -33,7 +33,6 @@ import kotlin.math.max
 class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
     private val sharedVM: BetSharedViewModel by activityViewModels()
-    private val yearZodiacKeyPrefix = "year_zodiac_profile_"
 
     private lateinit var tvDate: TextView
     private lateinit var btnPickDate: Button
@@ -61,29 +60,20 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
     private val zodiacList = Zodiac.values().toList()
 
-    // 1–18级：第一类
+    // A 类（不含当年生肖）：1-22 级
     private val amountA = intArrayOf(
-        0, 0, 0,
-        10, 15, 25, 35, 55,
-        80, 125, 190, 290, 440,
-        665, 1010, 1530, 2320, 3530
+        8, 11, 15, 20, 27, 36, 48, 65, 87, 117, 157,
+        211, 283, 380, 510, 686, 920, 1236, 1660, 2230, 3000, 4025
     )
 
-    // 1–18级：第二类（当年生肖在该小组中）
+    // B 类（含当年生肖）：1-20 级
     private val amountB = intArrayOf(
-        0, 0, 0,
-        10, 20, 30, 45, 70,
-        110, 175, 270, 425, 670,
-        1045, 1640, 2570, 4050, 6500
+        8, 11, 16, 22, 30, 41, 57, 79, 109, 150,
+        208, 288, 398, 550, 760, 1050, 1452, 2010, 2780, 3850
     )
 
     private var selectedDraw: Zodiac = Zodiac.values()[0]
     private var selectedYearZodiac: Zodiac = Zodiac.values()[0]
-
-    // 当年生肖持久化（只需设置一次）
-    private val prefs by lazy {
-        requireContext().getSharedPreferences("zodiac_table_prefs", Context.MODE_PRIVATE)
-    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
 
@@ -135,7 +125,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
         // 6) 保存当年生肖
         btnSaveYearZodiac.setOnClickListener {
-            saveYearZodiac(selectedYearZodiac)
+            sharedVM.setYearZodiac(selectedYearZodiac)
             toast("已保存当年生肖：${selectedYearZodiac.name}")
             renderAll()
         }
@@ -159,14 +149,14 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
             val draw = sharedVM.getDraw(dateKey)
             val drawText = draw?.name ?: "未录入"
 
-            val yz = getYearZodiac()
+            val yz = sharedVM.getYearZodiac()
 
             // ✅ 重要：导出时不要对屏幕上的 View 重新 measure/layout，否则会造成“文字上跳/挤压”
             // 下面全部使用离屏 View（新建的 View）来绘制
             val contentWidth = measureWrapWidth(headerRow).coerceAtLeast(dp(360))
 
             val titleView = makeExportTitleView(
-                text = "档案：${sharedVM.getCurrentProfileLabel()}    日期：$dateKey    当日开奖：$drawText    当年生肖：${yz.name}"
+                text = "档案：${sharedVM.getCurrentProfileLabel()}    日期：$dateKey    当日开奖：$drawText    当年生肖：${yz?.name ?: "未设置"}"
             )
 
             val headerView = buildOffscreenHeader(contentWidth)
@@ -193,16 +183,31 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
     private fun renderAll() {
         val dateKey = sharedVM.getSelectedDate()
-        tvDate.text = "当前档案：${sharedVM.getCurrentProfileLabel()}  当前日期：$dateKey"
-        tvSummaryProfile.text = "汇总表档案：${sharedVM.getCurrentProfileLabel()}"
+        tvDate.text = getString(
+            R.string.notifications_current_profile_date,
+            sharedVM.getCurrentProfileLabel(),
+            dateKey
+        )
+        tvSummaryProfile.text = getString(
+            R.string.notifications_summary_profile,
+            sharedVM.getCurrentProfileLabel()
+        )
 
         // 当日开奖
         val d = sharedVM.getDraw(dateKey)
-        tvCurrentDraw.text = if (d == null) "本日开奖：未录入" else "本日开奖：${d.name}"
+        tvCurrentDraw.text = if (d == null) {
+            getString(R.string.notifications_draw_not_recorded)
+        } else {
+            getString(R.string.notifications_current_draw, d.name)
+        }
 
         // 当年生肖
-        val yz = getYearZodiac()
-        tvYearZodiac.text = "当年生肖：${yz.name}"
+        val yz = sharedVM.getYearZodiac()
+        tvYearZodiac.text = if (yz == null) {
+            getString(R.string.notifications_year_zodiac_unset)
+        } else {
+            getString(R.string.label_year_zodiac, yz.name)
+        }
 
         // 汇总表
         renderSummaryTable(dateKey, yz)
@@ -210,23 +215,23 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
     // ====================== 汇总表（所有单） ======================
 
-    private fun renderSummaryTable(dateKey: String, yearZodiac: Zodiac) {
+    private fun renderSummaryTable(dateKey: String, yearZodiac: Zodiac?) {
         val orders = sharedVM.orders.value.orEmpty()
         if (orders.isEmpty()) {
             adapter.submit(emptyList())
-            tvFormulaHint.text = "汇总：当前没有任何大单"
+            tvFormulaHint.text = getString(R.string.notifications_no_orders)
             return
         }
 
         val rows = ArrayList<SummaryTableRow>()
-        val subtotalCols = LongArray(zodiacList.size) { 0L }
+        val subtotalCols = LongArray(zodiacList.size)
 
         for (order in orders.sortedBy { it.orderNo }) {
 
-            val colSums = LongArray(zodiacList.size) { 0L }
-            val nonZeroCount = IntArray(zodiacList.size) { 0 }
+            val colSums = LongArray(zodiacList.size)
+            val nonZeroCount = IntArray(zodiacList.size)
 
-            for (gid in order.groupIds.take(15)) {
+            for (gid in order.groupIds.take(sharedVM.groupsPerOrder)) {
                 val members = sharedVM.getGroupMembers(gid)
                 val level = sharedVM.getGroupLevelForDate(gid, dateKey)
                 val money = moneyByLevel(level, members, yearZodiac)
@@ -240,9 +245,9 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
                 }
             }
 
-            // 单号行取金额页「调整」行的值：小计 - 非 0 出现次数 × 10
+            // 单号行取金额页「调整」行的值：小计 - 非 0 出现次数 × 8
             val adjustedCols = LongArray(zodiacList.size) { i ->
-                colSums[i] - nonZeroCount[i] * 10L
+                colSums[i] - nonZeroCount[i] * 8L
             }
 
             for (i in adjustedCols.indices) subtotalCols[i] += adjustedCols[i]
@@ -266,9 +271,9 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         )
 
         // 合计行（按你的公式）
-        val totalCols = LongArray(zodiacList.size) { 0L }
+        val totalCols = LongArray(zodiacList.size)
         for (i in zodiacList.indices) {
-            val mul = if (zodiacList[i] == yearZodiac) 5L else 4L
+            val mul = if (yearZodiac != null && zodiacList[i] == yearZodiac) 5L else 4L
             totalCols[i] = subtotalCols[i] * mul
         }
 
@@ -283,15 +288,19 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
 
         val subtotalAll = subtotalCols.sum()
         val totalAll = totalCols.sum()
-        tvFormulaHint.text =
-            "单数=$orderCount｜小计总额=￥$subtotalAll｜合计总额=￥$totalAll（普通*4，当年生肖列*5）"
+        tvFormulaHint.text = getString(
+            R.string.notifications_formula_hint,
+            orderCount,
+            subtotalAll,
+            totalAll
+        )
     }
 
-    private fun moneyByLevel(level: Int, members: Set<Zodiac>, yearZodiac: Zodiac): Int {
-        val lv = level.coerceIn(GroupLevelEngine.MIN_LEVEL, GroupLevelEngine.MAX_LEVEL)
-        val useB = members.contains(yearZodiac)
+    private fun moneyByLevel(level: Int, members: Set<Zodiac>, yearZodiac: Zodiac?): Int {
+        val useB = yearZodiac != null && members.contains(yearZodiac)
         val arr = if (useB) amountB else amountA
-        return arr[lv - 1]
+        val idx = (level - GroupLevelEngine.MIN_LEVEL).coerceIn(0, arr.lastIndex)
+        return arr[idx]
     }
 
     // ====================== Spinner 初始化 ======================
@@ -326,29 +335,19 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         }
     }
 
-    // ====================== 当年生肖：保存/读取 ======================
-
-    private fun saveYearZodiac(z: Zodiac) {
-        prefs.edit().putString(yearZodiacKey(), z.name).apply()
-    }
-
-    private fun getYearZodiac(): Zodiac {
-        val name = prefs.getString(yearZodiacKey(), null)
-        return try {
-            if (name.isNullOrBlank()) Zodiac.values()[0] else Zodiac.valueOf(name)
-        } catch (_: Exception) {
-            Zodiac.values()[0]
-        }
-    }
-
-    private fun yearZodiacKey(): String = "$yearZodiacKeyPrefix${sharedVM.getCurrentProfileId()}"
+    // ====================== 当年生肖：读取/恢复 ======================
 
     private fun restoreYearZodiac() {
-        val yz = getYearZodiac()
-        val idx = zodiacList.indexOf(yz).coerceAtLeast(0)
-        spinnerYearZodiac.setSelection(idx)
-        selectedYearZodiac = yz
-        tvYearZodiac.text = "当年生肖：${yz.name}"
+        val yz = sharedVM.getYearZodiac()
+        if (yz == null) {
+            spinnerYearZodiac.setSelection(0)
+            selectedYearZodiac = Zodiac.values()[0]
+            tvYearZodiac.text = getString(R.string.notifications_year_zodiac_unset)
+        } else {
+            spinnerYearZodiac.setSelection(zodiacList.indexOf(yz).coerceAtLeast(0))
+            selectedYearZodiac = yz
+            tvYearZodiac.text = getString(R.string.label_year_zodiac, yz.name)
+        }
     }
 
     // ====================== 表头 + 滚动同步 ======================
@@ -462,7 +461,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         view.measure(wSpec, hSpec)
         view.layout(0, 0, width, view.measuredHeight)
 
-        val bmp = Bitmap.createBitmap(width, max(view.measuredHeight, 1), Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(width, max(view.measuredHeight, 1))
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
         view.draw(c)
@@ -476,7 +475,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         view.measure(wSpec, hSpec)
         view.layout(0, 0, width, view.measuredHeight)
 
-        val bmp = Bitmap.createBitmap(width, max(view.measuredHeight, 1), Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(width, max(view.measuredHeight, 1))
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
         view.draw(c)
@@ -484,7 +483,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
     }
 
     private fun drawRecyclerViewToBitmapFull(rv: RecyclerView, width: Int): Bitmap {
-        val ad = rv.adapter ?: return Bitmap.createBitmap(width, 1, Bitmap.Config.ARGB_8888)
+        val ad = rv.adapter ?: return createBitmap(width, 1)
 
         val bitmaps = ArrayList<Bitmap>(ad.itemCount)
         var totalH = 0
@@ -499,7 +498,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
             item.measure(wSpec, hSpec)
             item.layout(0, 0, width, item.measuredHeight)
 
-            val bmp = Bitmap.createBitmap(width, max(item.measuredHeight, 1), Bitmap.Config.ARGB_8888)
+            val bmp = createBitmap(width, max(item.measuredHeight, 1))
             val c = Canvas(bmp)
             c.drawColor(Color.WHITE)
             item.draw(c)
@@ -508,7 +507,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
             totalH += item.measuredHeight
         }
 
-        val out = Bitmap.createBitmap(width, max(totalH, 1), Bitmap.Config.ARGB_8888)
+        val out = createBitmap(width, max(totalH, 1))
         val canvas = Canvas(out)
         canvas.drawColor(Color.WHITE)
 
@@ -533,7 +532,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         val footerBmp = drawViewToBitmapExactWidth(footerView, width)
 
         val totalHeight = titleBmp.height + headerBmp.height + tableBmp.height + footerBmp.height
-        val out = Bitmap.createBitmap(width, max(totalHeight, 1), Bitmap.Config.ARGB_8888)
+        val out = createBitmap(width, max(totalHeight, 1))
         val canvas = Canvas(out)
         canvas.drawColor(Color.WHITE)
 
@@ -559,7 +558,7 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         val footerBmp = drawViewToBitmapExactWidthOffscreen(footerView, width)
 
         val totalHeight = titleBmp.height + headerBmp.height + tableBmp.height + footerBmp.height
-        val out = Bitmap.createBitmap(width, max(totalHeight, 1), Bitmap.Config.ARGB_8888)
+        val out = createBitmap(width, max(totalHeight, 1))
         val canvas = Canvas(out)
         canvas.drawColor(Color.WHITE)
 

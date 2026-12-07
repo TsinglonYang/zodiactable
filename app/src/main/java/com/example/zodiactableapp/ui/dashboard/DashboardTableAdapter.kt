@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.example.zodiactableapp.R
+import java.util.Locale
 
 data class DashboardRow(
     val index: Int,
@@ -35,11 +36,11 @@ class DashboardTableAdapter(
 
     override fun onBindViewHolder(h: VH, position: Int) {
         val r = rows[position]
-        h.tvIndex.text = r.index.toString()
-        h.tvGroupId.text = r.groupId.toString()
+        h.tvIndex.text = String.format(Locale.getDefault(), "%d", r.index)
+        h.tvGroupId.text = String.format(Locale.getDefault(), "%d", r.groupId)
         h.tvZodiac.text = r.zodiacText
-        h.tvLevel.text = r.level.toString()
-        h.tvAmount.text = r.amount.toString()
+        h.tvLevel.text = String.format(Locale.getDefault(), "%d", r.level)
+        h.tvAmount.text = String.format(Locale.getDefault(), "%d", r.amount)
     }
 
     override fun getItemCount() = rows.size

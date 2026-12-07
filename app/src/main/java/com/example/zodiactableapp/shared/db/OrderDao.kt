@@ -31,6 +31,9 @@ interface OrderDao {
     @Query("UPDATE order_items SET groupId = :groupId, initLevel = :initLevel WHERE orderId = :orderId AND pos = :pos")
     suspend fun updateItem(orderId: Long, pos: Int, groupId: Int, initLevel: Int)
 
+    @Query("DELETE FROM order_items")
+    suspend fun clearAllItems()
+
     @Query("DELETE FROM orders")
     suspend fun clearAll()
 }

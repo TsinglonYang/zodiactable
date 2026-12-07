@@ -25,6 +25,10 @@ android {
         versionCode 1
         versionName "2.0"
 
+        // 默认三单、每单20组；two / four flavor 会覆盖
+        buildConfigField "int", "SEED_ORDER_COUNT", "3"
+        buildConfigField "int", "GROUPS_PER_ORDER", "20"
+
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -34,52 +38,72 @@ android {
         app1 {
             dimension "edition"
             applicationIdSuffix ".app1"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app2 {
             dimension "edition"
             applicationIdSuffix ".app2"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app3 {
             dimension "edition"
             applicationIdSuffix ".app3"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app4 {
             dimension "edition"
             applicationIdSuffix ".app4"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app5 {
             dimension "edition"
             applicationIdSuffix ".app5"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app6 {
             dimension "edition"
             applicationIdSuffix ".app6"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app7 {
             dimension "edition"
             applicationIdSuffix ".app7"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app8 {
             dimension "edition"
             applicationIdSuffix ".app8"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app9 {
             dimension "edition"
             applicationIdSuffix ".app9"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
         }
         app10 {
             dimension "edition"
             applicationIdSuffix ".app10"
-            resValue "string", "app_name", "三单助手·18级"
+            resValue "string", "app_name", "3（18级）"
+        }
+        // 共存版：独立包名，与历史所有安装包互不冲突
+        app19 {
+            dimension "edition"
+            applicationId "com.example.zodiactableapp19"
+            resValue "string", "app_name", "3（18级）"
+        }
+        // 2整单共存版：2 张 20 组单
+        two {
+            dimension "edition"
+            applicationId "com.example.zodiactableapp20"
+            resValue "string", "app_name", "2（18级）"
+            buildConfigField "int", "SEED_ORDER_COUNT", "2"
+        }
+        // 4单共存版：4 张 20 组单
+        four {
+            dimension "edition"
+            applicationId "com.example.zodiactableapp21"
+            resValue "string", "app_name", "4（22级）"
+            buildConfigField "int", "SEED_ORDER_COUNT", "4"
         }
     }
 
@@ -112,6 +136,14 @@ android {
     }
     buildFeatures {
         viewBinding true
+        buildConfig true
+    }
+
+    // 应用内固定简体中文，禁止按语言拆分，避免运行时切换语言后资源缺失
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 }
 
@@ -135,9 +167,9 @@ dependencies {
     implementation libs.androidx.navigation.ui.ktx
 
     // ===== Room =====
-    implementation "androidx.room:room-runtime:2.6.1"
-    implementation "androidx.room:room-ktx:2.6.1"
-    kapt "androidx.room:room-compiler:2.6.1"
+    implementation libs.androidx.room.runtime
+    implementation libs.androidx.room.ktx
+    kapt libs.androidx.room.compiler
 
 
     testImplementation libs.junit
