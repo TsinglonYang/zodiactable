@@ -28,6 +28,7 @@ android {
         // 默认三单、每单20组；two / four flavor 会覆盖
         buildConfigField "int", "SEED_ORDER_COUNT", "3"
         buildConfigField "int", "GROUPS_PER_ORDER", "20"
+        buildConfigField "String", "SEED_VARIANT", "\"base\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -98,12 +99,23 @@ android {
             resValue "string", "app_name", "2（18级）"
             buildConfigField "int", "SEED_ORDER_COUNT", "2"
         }
-        // 4单共存版：4 张 20 组单
+        // 9-11 单共存版：3 张 20 组单（使用第 9-11 大组数据）
+        // app23：独立包名，与历史所有 APK 并存安装、互不冲突
         four {
             dimension "edition"
-            applicationId "com.example.zodiactableapp21"
-            resValue "string", "app_name", "4（22级）"
-            buildConfigField "int", "SEED_ORDER_COUNT", "4"
+            applicationId "com.example.zodiactableapp23"
+            resValue "string", "app_name", "3（22级·9-11单）"
+            buildConfigField "int", "SEED_ORDER_COUNT", "3"
+            buildConfigField "String", "SEED_VARIANT", "\"nine\""
+        }
+        // 11 单整合版：第 1-11 大组共 11 张 20 组单，覆盖全部 220 个小组
+        // app24：独立包名，与历史所有 APK 并存安装、互不冲突
+        eleven {
+            dimension "edition"
+            applicationId "com.example.zodiactableapp24"
+            resValue "string", "app_name", "11（22级·1-11单）"
+            buildConfigField "int", "SEED_ORDER_COUNT", "11"
+            buildConfigField "String", "SEED_VARIANT", "\"all\""
         }
     }
 

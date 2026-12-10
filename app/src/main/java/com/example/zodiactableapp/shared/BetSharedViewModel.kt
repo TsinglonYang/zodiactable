@@ -45,7 +45,15 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
         private val DEFAULT_SEED_ORDER_COUNT = BuildConfig.SEED_ORDER_COUNT
         private val GROUPS_PER_ORDER = BuildConfig.GROUPS_PER_ORDER
         // v6：小组由 4 个生肖改为 3 个生肖，每单 20 组（旧数据不兼容，升级时重建）
-        private const val DEFAULT_SEED_VERSION = 6
+        // v7：四单版改用第 5-8 大组的数据
+        // v8：9-11 单版使用第 9-11 大组的数据
+        // v9：11 单整合版使用第 1-11 大组的数据
+        private val DEFAULT_SEED_VERSION = when (BuildConfig.SEED_VARIANT) {
+            "all" -> 9
+            "nine" -> 8
+            "five" -> 7
+            else -> 6
+        }
         private const val DEFAULT_SEED_DATE = "2026-01-01"
         private const val KEY_DEFAULT_SEED_VERSION_PREFIX = "default_seed_version_"
         private const val SEED_ORDER_ID_BASE = 1700000000000L
@@ -751,10 +759,15 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
     private fun defaultSeedOrderIds(): Set<Long> =
         (1..DEFAULT_SEED_ORDER_COUNT).map { defaultSeedOrderId(it) }.toSet()
 
-    // 统一种子表：4 单，每单 20 组，每组 3 个生肖；每只生肖每单出现 5 次
-    // two 版取前 2 单，three 版取前 3 单，four 版取全部 4 单
-    private fun defaultSeedItems(): List<List<SeedItem>> =
-        masterSeedOrders().take(DEFAULT_SEED_ORDER_COUNT)
+    // 统一种子表：每单 20 组，每组 3 个生肖；每只生肖每单出现 5 次
+    // base：two/three 取第 1-2/1-3 大组；five：第 5-8 大组；
+    // nine：第 9-11 大组；all：第 1-11 大组整合（11 单，覆盖全部 220 个小组）
+    private fun defaultSeedItems(): List<List<SeedItem>> = when (BuildConfig.SEED_VARIANT) {
+        "all" -> masterSeedOrders() + fourOrderSeedItems() + nineElevenSeedItems()
+        "nine" -> nineElevenSeedItems()
+        "five" -> fourOrderSeedItems()
+        else -> masterSeedOrders().take(DEFAULT_SEED_ORDER_COUNT)
+    }
 
     private fun masterSeedOrders(): List<List<SeedItem>> = listOf(
         // 第1号单
@@ -848,6 +861,175 @@ class BetSharedViewModel(app: Application) : AndroidViewModel(app) {
             SeedItem(setOf(Zodiac.马, Zodiac.猴, Zodiac.猪), 1),
             SeedItem(setOf(Zodiac.羊, Zodiac.猴, Zodiac.鸡), 1),
             SeedItem(setOf(Zodiac.羊, Zodiac.狗, Zodiac.猪), 1)
+        )
+    )
+
+    // 四单版：使用第 5-8 大组的组合，应用内仍显示为第 1-4 号单
+    private fun fourOrderSeedItems(): List<List<SeedItem>> = listOf(
+        // 第5大组 → 第1号单
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.兔), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.龙), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.马, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.猴, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.龙, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.马, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.蛇, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.羊, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.马, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.蛇, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.马, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.羊, Zodiac.鸡, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.猴, Zodiac.鸡, Zodiac.狗), 1)
+        ),
+        // 第6大组 → 第2号单
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.兔), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.龙, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.马, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.龙), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.马, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.羊, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.鸡, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.蛇, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.羊, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.马, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.蛇, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.羊, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.猴, Zodiac.狗, Zodiac.猪), 1)
+        ),
+        // 第7大组 → 第3号单
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.龙, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.鸡, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.龙), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.马, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.羊, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.猴, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.羊, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.猴, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.羊, Zodiac.猪), 1)
+        ),
+        // 第8大组 → 第4号单
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.虎), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.龙, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.蛇, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.马, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.龙, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.羊, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.猴, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.鸡, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.羊, Zodiac.猴, Zodiac.猪), 1)
+        )
+    )
+
+    // 9-11 单版：使用第 9-11 大组的组合，应用内显示为第 1-3 号单
+    private fun nineElevenSeedItems(): List<List<SeedItem>> = listOf(
+        // 第9大组 → 第1号单
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.龙, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.羊, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.兔), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.龙, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.蛇, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.羊, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.猴, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.蛇, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.马, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.猴, Zodiac.鸡, Zodiac.猪), 1)
+        ),
+        // 第10大组 → 第2号单
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.龙, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.马, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.龙, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.龙), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.蛇, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.马, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.蛇, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.马, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.羊, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.马, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.猴, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.马, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.羊, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.鸡, Zodiac.狗, Zodiac.猪), 1)
+        ),
+        // 第11大组 → 第3号单
+        listOf(
+            SeedItem(setOf(Zodiac.鼠, Zodiac.牛, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.虎, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.兔, Zodiac.羊), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.龙, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.鼠, Zodiac.狗, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.虎, Zodiac.马), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.兔, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.蛇, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.牛, Zodiac.羊, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.兔, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.龙, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.虎, Zodiac.鸡, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.龙, Zodiac.蛇), 1),
+            SeedItem(setOf(Zodiac.兔, Zodiac.马, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.羊, Zodiac.狗), 1),
+            SeedItem(setOf(Zodiac.龙, Zodiac.猴, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.羊, Zodiac.猴), 1),
+            SeedItem(setOf(Zodiac.蛇, Zodiac.鸡, Zodiac.猪), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.羊, Zodiac.鸡), 1),
+            SeedItem(setOf(Zodiac.马, Zodiac.猴, Zodiac.狗), 1)
         )
     )
 
